@@ -1,0 +1,48 @@
+name: Daily LOC Stats Bot
+
+on:
+  schedule:
+    # 00:00 UTC = 07:00 sáng giờ Việt Nam (UTC+7) mỗi ngày
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-loc-stats
+  cancel-in-progress: false
+
+jobs:
+  update-loc:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Update LOC badges and history CSV
+        env:
+          GH_USER: SQKhanh
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/update_loc.py
+
+      - name: Amend single commit and force-push
+        run: |
+          git config user.name "KhanhDz"
+          git config user.email "114875490+SQKhanh@users.noreply.github.com"
+          git add README.md .github/loc_history.csv
+          if git diff --cached --quiet; then
+            echo "Không có thay đổi mới."
+            exit 0
+          fi
+          NOW_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          GIT_COMMITTER_DATE="$NOW_UTC" git commit --amend --no-edit --date="$NOW_UTC"
+          git push --force origin HEAD:main
